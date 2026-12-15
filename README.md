@@ -52,5 +52,12 @@ the profile ID is present in the `.zip` file
 - `api-key` — your CFCore API key (gitignored, not committed)
 - `config` — your local settings, e.g. `ADDONS_DIR` (gitignored, not committed; copy from `config.example`)
 - `addon-list` — list of addons to track, by CurseForge Project ID (gitignored, not committed; copy from `addon-list.example`)
-- `installed.json` — installed file ID and AddOns folders per addon, for updating and uninstalling (gitignored, local state)
+- `installed.json` — installed file ID and AddOns folders per addon, for updating and uninstalling (gitignored,
+  local state, created automatically on first run; don't create it by hand). Keyed by Project ID:
+  ```json
+  {
+    "19406": { "file": "10225919", "dirs": ["OPie"] },
+    "14154": { "file": "9414756", "dirs": ["HandyNotes"] }
+  }
+  ```
 - `update.sh` — the script
