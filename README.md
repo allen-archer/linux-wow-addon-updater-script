@@ -18,7 +18,7 @@ present in the same directory as the script.
    ```
 6. Copy `config.example` to `config` and set `FLAVOR` (`retail`, `forever`, `classic`, `tbc`, `wrath`, `wrath-titan`, `cata` or `mop`) and `ADDONS_DIR` to your WoW
    `_retail_/Interface/AddOns` or `_forever_/Interface/AddOns` path.
-7. Add addons to `addon-list`, one CurseForge Project ID per line. Find the
+7. Copy `addon-list.example` to `addon-list` and add addons to it, one CurseForge Project ID per line. Find the
    Project ID on the addon's curseforge.com page, right sidebar under "About
    Project". Comments (`#`) are allowed.
 
@@ -51,6 +51,6 @@ the profile ID is present in the `.zip` file
 
 - `api-key` — your CFCore API key (gitignored, not committed)
 - `config` — your local settings, e.g. `ADDONS_DIR` (gitignored, not committed; copy from `config.example`)
-- `addon-list` — list of addons to track, by CurseForge Project ID
+- `addon-list` — list of addons to track, by CurseForge Project ID (gitignored, not committed; copy from `addon-list.example`)
 - `installed.json` — installed file ID and AddOns folders per addon, for updating and uninstalling (gitignored, local state)
 - `update.sh` — the script

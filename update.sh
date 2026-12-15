@@ -12,6 +12,10 @@ source "$DIR/config"
 
 API_KEY="$(tr -d '\n' < "$DIR/api-key")"
 ADDONS_FILE="$DIR/addon-list"
+if [[ ! -f "$ADDONS_FILE" ]]; then
+    echo "Missing addon-list file. Copy addon-list.example to addon-list and edit it." >&2
+    exit 1
+fi
 STATE_FILE="$DIR/installed.json"  # {"<project id>": {"file": "<file id>", "dirs": ["<AddOns folder>", ...]}}
 case "${FLAVOR:-retail}" in
     retail)  GAME_VERSION_TYPE_ID=517 ;;
