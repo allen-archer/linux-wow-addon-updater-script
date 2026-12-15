@@ -1,4 +1,4 @@
 api-key
 config
-installed-versions.json
 *.zip
+installed.json

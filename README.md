@@ -38,6 +38,9 @@ For each addon in `addon-list`, this checks the latest file for your configured 
   otherwise reports "update available" with a link to the CurseForge page
   on every run until it's installed
 
+Addons removed from `addon-list` are uninstalled (only folders this script
+installed; it records them in `installed.json`).
+
 For each `.zip` file in the same directory as the script:
 - installs/updates the addon
 - attempts to add its profile ID to the addon-list file if
@@ -49,5 +52,5 @@ the profile ID is present in the `.zip` file
 - `api-key` — your CFCore API key (gitignored, not committed)
 - `config` — your local settings, e.g. `ADDONS_DIR` (gitignored, not committed; copy from `config.example`)
 - `addon-list` — list of addons to track, by CurseForge Project ID
-- `installed-versions.json` — tracks the last installed/seen file ID per addon (gitignored, local state)
+- `installed.json` — installed file ID and AddOns folders per addon, for updating and uninstalling (gitignored, local state)
 - `update.sh` — the script

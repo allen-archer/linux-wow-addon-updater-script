@@ -12,7 +12,7 @@ source "$DIR/config"
 
 API_KEY="$(tr -d '\n' < "$DIR/api-key")"
 ADDONS_FILE="$DIR/addon-list"
-STATE_FILE="$DIR/installed-versions.json"
+STATE_FILE="$DIR/installed.json"  # {"<project id>": {"file": "<file id>", "dirs": ["<AddOns folder>", ...]}}
 case "${FLAVOR:-retail}" in
     retail)  GAME_VERSION_TYPE_ID=517 ;;
     forever) GAME_VERSION_TYPE_ID=88568 ;;
@@ -33,16 +33,42 @@ fi
 
 [[ -f "$STATE_FILE" ]] || echo '{}' > "$STATE_FILE"
 
+# Apply a jq filter to the state file in place. Reads stdin so callers can use --args.
+update_state() {
+    jq "$@" < "$STATE_FILE" > "$STATE_FILE.tmp"
+    mv "$STATE_FILE.tmp" "$STATE_FILE"
+}
+
+# Delete the folders recorded for an addon, except ones another tracked addon also ships.
+remove_dirs() {
+    local id="$1" d
+    while IFS= read -r d; do
+        [[ -z "$d" ]] && continue
+        jq -e --arg id "$id" --arg d "$d" \
+            'any(to_entries[] | select(.key != $id) | .value.dirs // [] | .[]; . == $d)' "$STATE_FILE" > /dev/null && continue
+        rm -rf -- "${ADDONS_DIR:?}/$d"
+    done < <(jq -r --arg id "$id" '.[$id].dirs // [] | .[]' "$STATE_FILE")
+}
+
 # Replace (not overlay) the addon folders a zip contains, so files removed
-# upstream don't linger and corrupt the addon.
+# upstream don't linger and corrupt the addon. With a project id, also records
+# which folders belong to it and drops folders an older version had.
 install_zip() {
-    local zip="$1" top
+    local zip="$1" id="${2:-}" top tops
     unzip -tq "$zip" > /dev/null || { echo "corrupt zip: $zip" >&2; return 1; }
-    while IFS= read -r top; do
-        [[ -z "$top" || "$top" == "." || "$top" == ".." ]] && continue
+    mapfile -t tops < <(unzip -Z1 "$zip" | cut -d/ -f1 | sort -u | grep -vxE '\.{0,2}')
+    if [[ -n "$id" ]]; then remove_dirs "$id"; fi
+    for top in "${tops[@]}"; do
         rm -rf -- "${ADDONS_DIR:?}/$top"
-    done < <(unzip -Z1 "$zip" | cut -d/ -f1 | sort -u)
+    done
     unzip -oq "$zip" -d "$ADDONS_DIR"
+    if [[ -n "$id" ]]; then
+        update_state --arg id "$id" '.[$id].dirs = $ARGS.positional' --args "${tops[@]}"
+    fi
+}
+
+record_version() {
+    update_state --arg id "$1" --arg fid "$2" '.[$id].file = $fid'
 }
 
 # Auto-detect addons already installed (e.g. dropped in by hand) that aren't
@@ -54,6 +80,19 @@ while IFS= read -r line; do
     id="$(echo "$line" | xargs)"
     [[ -n "$id" ]] && known_ids["$id"]=1
 done < "$ADDONS_FILE"
+
+# Uninstall tracked addons no longer in addon-list. Must run before the
+# auto-detect below, which would otherwise re-add them from their .toc.
+# ponytail: only folders installed by this script are known; addons installed before
+# folder tracking existed aren't removable until updated once.
+if (( ${#known_ids[@]} )); then  # empty list is more likely a mistake than "delete everything"
+    for id in $(jq -r 'to_entries[] | select(.value.dirs) | .key' "$STATE_FILE"); do
+        [[ -n "${known_ids[$id]:-}" ]] && continue
+        echo "[$(jq -r --arg id "$id" '.[$id].dirs | join(", ")' "$STATE_FILE")] removed"
+        remove_dirs "$id"
+        update_state --arg id "$id" 'del(.[$id])'
+    done
+fi
 
 shopt -s nullglob
 declare -A seen_new_ids
@@ -67,7 +106,6 @@ for pid in $( {
     seen_new_ids["$pid"]=1
     new_name=$(curl -s -H "x-api-key: $API_KEY" "$API/mods/$pid" | jq -r '.data.name')
     echo "$pid # $new_name" >> "$ADDONS_FILE"
-    echo "[$new_name] new addon detected, added to addon-list (id $pid)"
 done
 
 while IFS= read -r line; do
@@ -79,21 +117,14 @@ while IFS= read -r line; do
     mod_name=$(echo "$mod_info" | jq -r '.data.name')
     mod_url=$(echo "$mod_info" | jq -r '.data.links.websiteUrl')
     file=$(curl -s -H "x-api-key: $API_KEY" \
-        "$API/mods/$id/files?gameVersionTypeId=$GAME_VERSION_TYPE_ID&pageSize=1&sortField=2&sortOrder=desc" \
-        | jq '.data[0]')
+        "$API/mods/$id/files?gameVersionTypeId=$GAME_VERSION_TYPE_ID&pageSize=50&sortField=2&sortOrder=desc" \
+        | jq '[.data[] | select(.releaseType == 1)][0] // .data[0]')  # newest release; alpha/beta only if no release in last 50
 
-    if [[ "$file" == "null" || -z "$file" ]]; then
-        echo "[$mod_name] no ${FLAVOR:-retail} file found, skipping"
-        continue
-    fi
+    [[ "$file" == "null" || -z "$file" ]] && continue  # no file for this flavor
 
     file_id=$(echo "$file" | jq -r '.id')
-    known_id=$(jq -r --arg id "$id" '.[$id] // ""' "$STATE_FILE")
-
-    if [[ "$file_id" == "$known_id" ]]; then
-        echo "[$mod_name] up to date (file $file_id)"
-        continue
-    fi
+    known_id=$(jq -r --arg id "$id" '.[$id].file // ""' "$STATE_FILE")
+    [[ "$file_id" == "$known_id" ]] && continue  # up to date
 
     download_url=$(echo "$file" | jq -r '.downloadUrl')
     file_name=$(echo "$file" | jq -r '.fileName')
@@ -103,34 +134,29 @@ while IFS= read -r line; do
         local_zip="$DIR/$file_name"
         [[ ! -f "$local_zip" && -n "${DOWNLOADS_DIR:-}" ]] && local_zip="$DOWNLOADS_DIR/$file_name"
         if [[ -f "$local_zip" ]]; then
-            echo "[$mod_name] installing $local_zip (file $file_id)"
-            install_zip "$local_zip"
+            install_zip "$local_zip" "$id"
             rm -f "$local_zip"
-            jq --arg id "$id" --arg fid "$file_id" '.[$id] = $fid' "$STATE_FILE" > "$STATE_FILE.tmp"
-            mv "$STATE_FILE.tmp" "$STATE_FILE"
+            record_version "$id" "$file_id"
             echo "[$mod_name] updated"
         else
-            echo "[$mod_name] update available: $file_name (download manually, author blocks API downloads) - $mod_url"
+            echo "[$mod_name] manual download: $mod_url/download/$file_id"
         fi
         continue
     fi
 
-    echo "[$mod_name] downloading $file_name (file $file_id)"
-
     tmp_zip="$(mktemp --suffix=.zip)"
     curl -sf -L -o "$tmp_zip" "$download_url"
-    install_zip "$tmp_zip"
+    install_zip "$tmp_zip" "$id"
     rm -f "$tmp_zip"
-
-    jq --arg id "$id" --arg fid "$file_id" '.[$id] = $fid' "$STATE_FILE" > "$STATE_FILE.tmp"
-    mv "$STATE_FILE.tmp" "$STATE_FILE"
+    record_version "$id" "$file_id"
     echo "[$mod_name] updated"
 done < "$ADDONS_FILE"
 
 # Drop a zip here for addons that can't be fetched via the API (e.g. distribution disabled).
 shopt -s nullglob
 for zip in "$DIR"/*.zip; do
-    echo "[$(basename "$zip")] installing from local zip"
-    install_zip "$zip"
+    pid=$(unzip -p "$zip" '*.toc' 2>/dev/null | grep -im1 "curse-project-id" | grep -oE "[0-9]+" || true)
+    install_zip "$zip" "$pid"  # no project id in toc = untracked, never auto-deleted
     rm -f "$zip"
+    echo "[$(basename "$zip" .zip)] updated"
 done
