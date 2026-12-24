@@ -1,0 +1,7 @@
+[Unit]
+Description=Update WoW addons
+
+[Service]
+Type=oneshot
+# Edit if the repo lives elsewhere (%h = your home directory).
+ExecStart=%h/Games/WoW/forever_addon_manager/notify.sh

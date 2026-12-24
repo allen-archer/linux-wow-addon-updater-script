@@ -3,3 +3,6 @@ config
 *.zip
 installed.json
 addon-list
+notified
+.lock
+.idea/

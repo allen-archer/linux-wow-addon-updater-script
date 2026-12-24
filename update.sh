@@ -4,6 +4,10 @@ set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# One run at a time (timer vs. manual), or concurrent installed.json writes get lost.
+exec 9> "$DIR/.lock"
+flock 9
+
 if [[ ! -f "$DIR/config" ]]; then
     echo "Missing config file. Copy config.example to config and edit it." >&2
     exit 1
