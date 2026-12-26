@@ -1,0 +1,8 @@
+[Desktop Entry]
+# Only here so KDE Plasma keeps the notifications in its history. Hidden from menus.
+Type=Application
+Name=WoW Addons
+Icon=applications-games
+Exec=true
+NoDisplay=true
+X-GNOME-UsesNotifications=true

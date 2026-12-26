@@ -67,6 +67,8 @@ notification when something changes. It runs `notify.sh`, which runs
 - **Updates and removals** are notified every time they happen.
 - **Manual downloads** are notified once per new version, not every hour. If an
   addon gets an even newer version before you install it, you're notified again.
+  Set `NOTIFY_MANUAL_EVERY_RUN=true` in `config` to be reminded every run until
+  you install it.
 - **Nothing changed** means no notification.
 
 The notification is titled "WoW addons", and its body is the lines `update.sh` printed, e.g.:
@@ -91,7 +93,11 @@ If the repo isn't at `~/Games/WoW/forever_addon_manager`, edit the path in
 ```
 systemctl --user link "$PWD/systemd/wow-addons.service" "$PWD/systemd/wow-addons.timer"
 systemctl --user enable --now wow-addons.timer
+ln -s "$PWD/wow-addons.desktop" ~/.local/share/applications/
 ```
+
+The last line is for KDE Plasma, which keeps notifications in its history only
+if they come from an app with a desktop entry.
 
 To check that notifications show up from the background:
 
@@ -112,7 +118,7 @@ To change how often it runs, edit `OnCalendar=` in `systemd/wow-addons.timer`
 | ...or the last N hours | `./logs.sh 48` |
 | All logs | `journalctl --user -u wow-addons` |
 | Stop running it | `systemctl --user disable --now wow-addons.timer` |
-| Remove it completely | stop it as above, then `rm ~/.config/systemd/user/wow-addons.{service,timer}` and `systemctl --user daemon-reload` |
+| Remove it completely | stop it as above, then `rm ~/.config/systemd/user/wow-addons.{service,timer} ~/.local/share/applications/wow-addons.desktop` and `systemctl --user daemon-reload` |
 
 Failed runs (e.g. no network right after waking from sleep) don't send a
 notification, but anything installed before the failure is still notified. The
@@ -135,5 +141,6 @@ next hourly run tries again.
 - `notify.sh` — runs `update.sh` and sends notifications (used by the timer)
 - `logs.sh` — shows the timer's recent runs from the journal
 - `notified` — manual-download lines already notified, so they aren't repeated (gitignored, local state)
+- `wow-addons.desktop` — hidden desktop entry, so KDE keeps the notifications in its history
 - `systemd/` — the user service and timer for running in the background
 - `.lock` — keeps two runs from happening at once (gitignored)
