@@ -125,8 +125,8 @@ while IFS= read -r line; do
     mod_name=$(echo "$mod_info" | jq -r '.data.name')
     mod_url=$(echo "$mod_info" | jq -r '.data.links.websiteUrl')
     file=$(curl -s -H "x-api-key: $API_KEY" \
-        "$API/mods/$id/files?gameVersionTypeId=$GAME_VERSION_TYPE_ID&pageSize=50&sortField=2&sortOrder=desc" \
-        | jq '[.data[] | select(.releaseType == 1)][0] // .data[0]')  # newest release; alpha/beta only if no release in last 50
+        "$API/mods/$id/files?gameVersionTypeId=$GAME_VERSION_TYPE_ID&pageSize=50" \
+        | jq '.data | sort_by(.fileDate) | reverse | ([.[] | select(.releaseType == 1)][0] // .[0])')  # newest release; alpha/beta only if no release in last 50
 
     [[ "$file" == "null" || -z "$file" ]] && continue  # no file for this flavor
 
